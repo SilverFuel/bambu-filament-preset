@@ -67,6 +67,9 @@ BRAND_ALIASES: dict[str, str] = {
     "polyflex": "polymaker",
     "micro center": "inland",
     "microcenter": "inland",
+    "microcenter inland": "inland",
+    "micro center inland": "inland",
+    "inland micro center": "inland",
     "iiidmax": "iiid max",
     "3d max": "iiid max",
     "3dmax": "iiid max",
@@ -145,9 +148,11 @@ TIER12_CATALOGS: dict[str, dict[str, dict[str, object]]] = {
         "tpu 95a": _spec("TPU 95A", "Generic TPU", 225, 210, 235, 45, 0.98, 3.5, 1.21, 40, 34.99, "External spool only."),
     },
     "inland": {
-        "pla": _spec("PLA", "Generic PLA", 215, 195, 225, 55, 0.98, 15, 1.24, 55, 17.99),
-        "pla+": _spec("PLA+", "Generic PLA", 220, 205, 230, 55, 0.98, 16, 1.24, 55, 18.99),
-        "tough pla": _spec("Tough PLA", "Generic PLA", 220, 205, 230, 55, 0.98, 16, 1.24, 55, 19.99),
+        # PLA, PLA Basic, PLA+ and Tough PLA: nozzle and bed ranges as Micro Center lists them, December 2026.
+        "pla": _spec("PLA", "Generic PLA", 220, 215, 230, 60, 0.98, 15, 1.17, 55, 17.99),
+        "pla basic": _spec("PLA Basic", "Generic PLA", 220, 210, 230, 55, 0.98, 15, 1.24, 55, 15.99),
+        "pla+": _spec("PLA+", "Generic PLA", 215, 205, 225, 60, 0.98, 16, 1.24, 55, 18.99),
+        "tough pla": _spec("Tough PLA", "Generic PLA", 220, 210, 230, 60, 0.98, 16, 1.24, 55, 19.99),
         "high speed pla+": _spec("High Speed PLA+", "Generic PLA High Speed", 220, 205, 240, 55, 0.98, 22, 1.24, 55, 19.99),
         "matte pla": _spec("Matte PLA", "Generic PLA", 210, 190, 225, 55, 0.98, 14, 1.30, 55, 19.99),
         "silk pla": _spec("Silk PLA", "Generic PLA Silk", 220, 205, 230, 55, 0.98, 10, 1.25, 54, 21.99, "Outer wall 40-60 mm/s for shine."),
@@ -329,6 +334,8 @@ TIER12_MATERIAL_ALIASES: dict[str, dict[str, str]] = {
         "tpu": "tpu 95a",
     },
     "inland": {
+        "pla basics": "pla basic",
+        "basic pla": "pla basic",
         "pla plus": "pla+",
         "pla pro": "tough pla",
         "hs pla": "high speed pla+",

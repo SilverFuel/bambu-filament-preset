@@ -136,6 +136,16 @@ Write a preset to Bambu Studio (optionally override the swatch with `--hex "#RRG
 python3 scripts/add_filament.py --vendor "eSUN" --material "PLA+" --color "Fire Engine Red"
 ```
 
+For a material that is not in the catalog, say what it is made of:
+
+```bash
+python3 scripts/add_filament.py --vendor "Acme" --material "Galaxy" --base-material "PETG" --color "Black"
+```
+
+The flow limit is capped at Bambu's own limit for your printer and nozzle. An existing preset is only replaced with `--force`.
+
+Run the tests with `python3 -m unittest discover tests`.
+
 Then quit and reopen Bambu Studio so it loads and cloud-syncs the new preset under **User Presets**.
 
 ## License

@@ -93,9 +93,10 @@ SUNLU's sister brand — shares SUNLU's chemistry and print characteristics acro
 ### 7. Inland (Micro Center)
 | Material | Aliases | System Parent Prefix | Nozzle (°C) | Range (°C) | Bed (°C) | Flow | MVS (mm³/s) | Density | Vitrif. | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **PLA** | Standard PLA | `Generic PLA` | 215 | 195–225 | 55 | 0.98 | 15 | 1.24 | 55 | Micro Center house brand (frequently eSUN/Polymaker OEM). |
-| **PLA+** | PLA Plus | `Generic PLA` | 220 | 205–230 | 55 | 0.98 | 16 | 1.24 | 55 | Strong everyday PLA+. |
-| **Tough PLA** | PLA Pro | `Generic PLA` | 220 | 205–230 | 55 | 0.98 | 16 | 1.24 | 55 | Higher impact strength. |
+| **PLA** | Standard PLA | `Generic PLA` | 220 | 215–230 | 60 | 0.98 | 15 | 1.17 | 55 | Micro Center house brand (frequently eSUN/Polymaker OEM). |
+| **PLA Basic** | Basic PLA | `Generic PLA` | 220 | 210–230 | 55 | 0.98 | 15 | 1.24 | 55 | Micro Center lists 210–230 nozzle, 35–60 bed. |
+| **PLA+** | PLA Plus | `Generic PLA` | 215 | 205–225 | 60 | 0.98 | 16 | 1.24 | 55 | Strong everyday PLA+. |
+| **Tough PLA** | PLA Pro | `Generic PLA` | 220 | 210–230 | 60 | 0.98 | 16 | 1.24 | 55 | Higher impact strength. |
 | **High Speed PLA+** | HS PLA, Rapid PLA | `Generic PLA High Speed` | 220 | 205–240 | 55 | 0.98 | 22 | 1.24 | 55 | High-flow formulation. |
 | **Matte PLA** | PLA Matte | `Generic PLA` | 210 | 190–225 | 55 | 0.98 | 14 | 1.30 | 55 | Matte finish. |
 | **Silk PLA** | Dual/Tri-Color Silk | `Generic PLA Silk` | 220 | 205–230 | 55 | 0.98 | 10 | 1.25 | 54 | Outer wall 40–60 mm/s for shine. |

@@ -105,6 +105,11 @@ python3 <skill-dir>/scripts/add_filament.py \
 
 Or write both files directly to `<bambu_dir>/user/<user_id>/filament/`:
 
+**Safety checks the script makes (do the same when writing files by hand):**
+- An unlisted material stops with an error. Ask what the spool is made of and pass `--base-material`. Never assume PLA.
+- The flow limit never goes over the parent preset's `filament_max_volumetric_speed` for that printer and nozzle (a 0.2 mm nozzle is often under 2 mm³/s). Pass `--max-volumetric-speed` only for a measured value.
+- An existing preset is not replaced without `--force`.
+
 **Preset name format:** `<Vendor> <Material> <Color> @<short_printer>`
 Example: `SUNLU Silk PLA Gold @BBL X2D 0.4 nozzle`
 

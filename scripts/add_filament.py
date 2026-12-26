@@ -1078,7 +1078,8 @@ def resolve_color_hex(color: str, material: str, explicit_hex: str) -> str | Non
     return None
 
 
-def resolve_material_spec(vendor: str, material: str) -> dict[str, object]:
+def resolve_material_spec(vendor: str, material: str, base_material: str = "") -> dict[str, object]:
+    """Return tuned settings. An unknown material is an error, never a silent PLA."""
     key = " ".join(material.strip().lower().split())
     brand_key = canonical_brand_key(vendor)
     catalog, aliases = get_brand_catalog(brand_key)
@@ -1086,19 +1087,30 @@ def resolve_material_spec(vendor: str, material: str) -> dict[str, object]:
         canonical = aliases.get(key, key)
         if canonical in catalog:
             return catalog[canonical]
-    return MATERIAL_DEFAULTS.get(key, MATERIAL_DEFAULTS["pla"])
+    if key in MATERIAL_DEFAULTS:
+        return MATERIAL_DEFAULTS[key]
+    base = " ".join(base_material.strip().lower().split())
+    if base in MATERIAL_DEFAULTS:
+        return {**MATERIAL_DEFAULTS[base], "display": material.strip()}
+    known = ", ".join(str(s["display"]) for s in MATERIAL_DEFAULTS.values())
+    raise ValueError(
+        f"Unknown material '{base_material.strip() or material.strip()}'. Check the spool and pass "
+        f"--base-material with one of: {known}"
+    )
 
 
 def load_studio_context(bambu_dir: Path) -> tuple[str, str, str]:
     conf_path = bambu_dir / "BambuStudio.conf"
     if not conf_path.exists():
         raise FileNotFoundError(f"BambuStudio.conf not found at {conf_path}")
-    conf = json.loads(conf_path.read_text(encoding="utf-8"))
+    # On Windows, Bambu Studio appends a "# MD5 checksum ..." line after the JSON.
+    text = conf_path.read_text(encoding="utf-8-sig").lstrip()
+    conf, _ = json.JSONDecoder().raw_decode(text)
     app = conf.get("app", {})
     presets = conf.get("presets", {})
     user_id = str(app.get("preset_folder") or "default")
     version = str(app.get("version") or "02.09.02.65")
-    machine = str(presets.get("machine") or "Bambu Lab X2D 0.4 nozzle")
+    machine = str(presets.get("machine") or "")
     return user_id, version, machine
 
 
@@ -1137,10 +1149,41 @@ def find_parent_preset(
             if not compat or machine in compat:
                 return str(data.get("name", name)), str(data.get("setting_id", ""))
 
+    # Some printers share a preset named after another one, e.g. a P1S with a 0.2 mm nozzle uses an "@BBL X1C" preset.
+    for path in sorted(filament_dir.rglob(f"{parent_prefix} @*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("instantiation") != "false" and machine in data.get("compatible_printers", []):
+            return str(data.get("name", path.stem)), str(data.get("setting_id", ""))
+
     raise FileNotFoundError(
         f"Could not find compatible system parent for '{parent_prefix}' and '{machine}'. "
         f"Tried: {candidates}"
     )
+
+
+def parent_flow_limit(bambu_dir: Path, parent_name: str) -> float | None:
+    """Return the parent's filament_max_volumetric_speed, following 'inherits'.
+
+    Uses the lowest value when the parent lists several nozzle variants.
+    """
+    filament_dir = bambu_dir / "system" / "BBL" / "filament"
+    seen: set[str] = set()
+    name = parent_name
+    while name and name not in seen:
+        seen.add(name)
+        direct = filament_dir / f"{name}.json"
+        path = direct if direct.exists() else next(filament_dir.rglob(f"{name}.json"), None)
+        if path is None:
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        values = data.get("filament_max_volumetric_speed")
+        if values:
+            values = values if isinstance(values, list) else [values]
+            numbers = [float(v) for v in values if v != "nil"]
+            if numbers:
+                return min(numbers)
+        name = str(data.get("inherits", ""))
+    return None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1151,6 +1194,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--list-colors", action="store_true", help="List all built-in filament colors and hex codes and exit")
     p.add_argument("--vendor", default="", help="Filament brand, e.g. SUNLU, eSUN, Elegoo, Polymaker, Overture, Hatchbox")
     p.add_argument("--material", default="", help="Material/finish, e.g. 'Silk PLA', 'Rapid PLA+', 'PolyTerra PLA'")
+    p.add_argument("--base-material", default="", help="What an unlisted material is made of, e.g. PLA, PETG, ABS")
     p.add_argument("--color", default="", help="Color name, e.g. Pink, Silk Pink, Gold, Charcoal Black")
     p.add_argument("--hex", dest="color_hex", default="", help="Explicit #RRGGBB hex swatch override")
     p.add_argument("--no-default-color", action="store_true", help="Omit default_filament_colour so AMS slot color applies")
@@ -1167,6 +1211,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--density", type=float, default=None)
     p.add_argument("--vitrification", type=int, default=None)
     p.add_argument("--cost", type=float, default=None)
+    p.add_argument("--force", action="store_true", help="Replace a preset of the same name")
     p.add_argument("--dry-run", action="store_true", help="Print files without writing")
     return p
 
@@ -1206,6 +1251,14 @@ def print_sunlu_colors() -> None:
 
 
 def main() -> int:
+    try:
+        return run()
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+def run() -> int:
     args = build_parser().parse_args()
     if args.list_brands:
         print_brands()
@@ -1224,11 +1277,13 @@ def main() -> int:
     bambu_dir = detect_bambu_dir(args.bambu_dir)
     user_id, version, default_machine = load_studio_context(bambu_dir)
     machine = args.machine or default_machine
+    if not machine:
+        raise ValueError("No printer selected in Bambu Studio. Pass --machine, e.g. 'Bambu Lab P1S 0.4 nozzle'")
     suffix = short_printer_suffix(machine)
 
     brand_key = canonical_brand_key(args.vendor)
     vendor_display = BRAND_DISPLAY_NAMES.get(brand_key, args.vendor.strip())
-    defaults = resolve_material_spec(args.vendor, args.material)
+    defaults = resolve_material_spec(args.vendor, args.material, args.base_material)
 
     parent_name, base_id = find_parent_preset(
         bambu_dir,
@@ -1251,7 +1306,18 @@ def main() -> int:
     nozzle_high = str(args.nozzle_high if args.nozzle_high is not None else defaults["nozzle_high"])
     bed_temp = str(args.bed_temp if args.bed_temp is not None else defaults["bed_temp"])
     flow_ratio = str(args.flow_ratio if args.flow_ratio is not None else defaults["flow_ratio"])
-    mvs = str(args.max_volumetric_speed if args.max_volumetric_speed is not None else defaults["mvs"])
+    # Catalog flow limits assume a 0.4 mm nozzle. Never go over what Bambu allows for this printer and nozzle,
+    # unless the user passes a measured value.
+    limit = parent_flow_limit(bambu_dir, parent_name)
+    if args.max_volumetric_speed is not None:
+        mvs_value = args.max_volumetric_speed
+        if limit is not None and mvs_value > limit:
+            print(f"warning: {mvs_value:g} mm3/s is over the parent preset's {limit:g}. Use it only if you measured it.", file=sys.stderr)
+    elif limit is not None:
+        mvs_value = min(float(defaults["mvs"]), limit)
+    else:
+        raise ValueError(f"No flow limit found in '{parent_name}'. Pass --max-volumetric-speed")
+    mvs = f"{mvs_value:g}"
     density = str(args.density if args.density is not None else defaults["density"])
     vitrification = str(args.vitrification if args.vitrification is not None else defaults["vitrification"])
     cost = str(args.cost if args.cost is not None else defaults["cost"])
@@ -1312,6 +1378,9 @@ def main() -> int:
         if defaults.get("notes"):
             print(f"Note: {defaults['notes']}")
         return 0
+
+    if not args.force and (json_path.exists() or info_path.exists()):
+        raise ValueError(f"A preset named '{preset_name}' already exists. Pass --force to replace it, or --name for a new one")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(preset_json, indent=4) + "\n", encoding="utf-8")
