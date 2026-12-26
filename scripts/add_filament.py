@@ -5,6 +5,8 @@ Reads the active user ID, Bambu Studio version, and configured printer from
 BambuStudio.conf without modifying it, resolves the matching system parent
 preset and base_id, and writes both the preset JSON and cloud-sync .info file.
 
+With --out it only writes files to import, and needs no Bambu Studio on the computer.
+
 Includes catalogs for 15 popular filament brands plus generic defaults.
 """
 
@@ -22,10 +24,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brands_data import (
     BRAND_ALIASES,
     BRAND_DISPLAY_NAMES,
+    CHECKED,
     EXTRA_BRAND_COLORS,
     TIER12_CATALOGS,
     TIER12_MATERIAL_ALIASES,
 )
+
+REFERENCES = Path(__file__).resolve().parent.parent / "references"
+
 
 def detect_bambu_dir(explicit_dir: str = "") -> Path:
     """Locate the Bambu Studio config directory on macOS, Windows, or Linux."""
@@ -1079,19 +1085,23 @@ def resolve_color_hex(color: str, material: str, explicit_hex: str) -> str | Non
 
 
 def resolve_material_spec(vendor: str, material: str, base_material: str = "") -> dict[str, object]:
-    """Return tuned settings. An unknown material is an error, never a silent PLA."""
+    """Return tuned settings. An unknown material is an error, never a silent PLA.
+
+    'origin' says where the numbers come from: 'checked' (the maker), 'list' (a starting guess) or 'generic'.
+    """
     key = " ".join(material.strip().lower().split())
     brand_key = canonical_brand_key(vendor)
     catalog, aliases = get_brand_catalog(brand_key)
     if catalog is not None:
         canonical = aliases.get(key, key)
         if canonical in catalog:
-            return catalog[canonical]
+            checked = CHECKED.get((brand_key, canonical))
+            return {**catalog[canonical], **(checked or {}), "origin": "checked" if checked else "list"}
     if key in MATERIAL_DEFAULTS:
-        return MATERIAL_DEFAULTS[key]
+        return {**MATERIAL_DEFAULTS[key], "origin": "generic"}
     base = " ".join(base_material.strip().lower().split())
     if base in MATERIAL_DEFAULTS:
-        return {**MATERIAL_DEFAULTS[base], "display": material.strip()}
+        return {**MATERIAL_DEFAULTS[base], "display": material.strip(), "origin": "generic"}
     known = ", ".join(str(s["display"]) for s in MATERIAL_DEFAULTS.values())
     raise ValueError(
         f"Unknown material '{base_material.strip() or material.strip()}'. Check the spool and pass "
@@ -1121,69 +1131,93 @@ def short_printer_suffix(machine: str) -> str:
     return machine
 
 
-def find_parent_preset(
-    bambu_dir: Path, parent_prefix: str, machine: str, explicit_parent: str | None
-) -> tuple[str, str]:
-    """Return (parent_name, setting_id) for the system parent preset."""
-    filament_dir = bambu_dir / "system" / "BBL" / "filament"
-    suffix = short_printer_suffix(machine)
-    model_only = suffix.split(" 0.")[0] if " 0." in suffix else suffix
-
-    candidates: list[str] = []
-    if explicit_parent:
-        candidates.append(explicit_parent)
-    candidates.extend(
-        [
-            f"{parent_prefix} @{suffix}",
-            f"{parent_prefix} @{model_only}",
-            parent_prefix,
-        ]
-    )
-
-    for name in candidates:
-        direct = filament_dir / f"{name}.json"
-        matches = [direct] if direct.exists() else list(filament_dir.rglob(f"{name}.json"))
-        for path in matches:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            compat = data.get("compatible_printers", [])
-            if not compat or machine in compat:
-                return str(data.get("name", name)), str(data.get("setting_id", ""))
-
-    # Some printers share a preset named after another one, e.g. a P1S with a 0.2 mm nozzle uses an "@BBL X1C" preset.
-    for path in sorted(filament_dir.rglob(f"{parent_prefix} @*.json")):
+def load_local_presets(bambu_dir: Path) -> dict[str, dict]:
+    """Bambu's filament presets from this computer's Bambu Studio: {name: {temp, low, high, flow, bed, density, id, machines}}."""
+    raw: dict[str, dict] = {}
+    for path in (bambu_dir / "system" / "BBL" / "filament").rglob("*.json"):
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("instantiation") != "false" and machine in data.get("compatible_printers", []):
-            return str(data.get("name", path.stem)), str(data.get("setting_id", ""))
+        raw[str(data.get("name", path.stem))] = data
 
-    raise FileNotFoundError(
-        f"Could not find compatible system parent for '{parent_prefix}' and '{machine}'. "
-        f"Tried: {candidates}"
-    )
-
-
-def parent_flow_limit(bambu_dir: Path, parent_name: str) -> float | None:
-    """Return the parent's filament_max_volumetric_speed, following 'inherits'.
-
-    Uses the lowest value when the parent lists several nozzle variants.
-    """
-    filament_dir = bambu_dir / "system" / "BBL" / "filament"
-    seen: set[str] = set()
-    name = parent_name
-    while name and name not in seen:
-        seen.add(name)
-        direct = filament_dir / f"{name}.json"
-        path = direct if direct.exists() else next(filament_dir.rglob(f"{name}.json"), None)
-        if path is None:
+    def value(name: str, field: str, seen: tuple[str, ...] = ()) -> object:
+        """A preset's own value, then its 'include' files, then its parent."""
+        data = raw.get(name)
+        if data is None or name in seen:
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-        values = data.get("filament_max_volumetric_speed")
-        if values:
-            values = values if isinstance(values, list) else [values]
-            numbers = [float(v) for v in values if v != "nil"]
-            if numbers:
-                return min(numbers)
-        name = str(data.get("inherits", ""))
+        if field in data:
+            return data[field]
+        for other in [*reversed(data.get("include") or []), data.get("inherits")]:
+            found = value(other, field, (*seen, name)) if other else None
+            if found is not None:
+                return found
+        return None
+
+    def number(name: str, field: str) -> float | None:
+        """The lowest value, when a preset lists one for each kind of nozzle."""
+        found = value(name, field)
+        found = found if isinstance(found, list) else [found]
+        numbers = [float(v) for v in found if v not in (None, "", "nil")]
+        return min(numbers) if numbers else None
+
+    out: dict[str, dict] = {}
+    for name, data in raw.items():
+        machines = data.get("compatible_printers")
+        if data.get("instantiation") == "false" or not machines:
+            continue
+        row = {field: number(name, key) for field, key in PRESET_FIELDS.items()}
+        if row["flow"] is not None:
+            out[name] = {**row, "id": str(data.get("setting_id", "")), "machines": set(machines)}
+    return out
+
+
+PRESET_FIELDS = {
+    "temp": "nozzle_temperature",
+    "low": "nozzle_temperature_range_low",
+    "high": "nozzle_temperature_range_high",
+    "flow": "filament_max_volumetric_speed",
+    "bed": "textured_plate_temp",
+    "density": "filament_density",
+}
+
+
+def load_bundled_presets() -> tuple[dict[str, dict], str]:
+    """The same table from references/bambu-presets.json, for a computer without Bambu Studio."""
+    data = json.loads((REFERENCES / "bambu-presets.json").read_text(encoding="utf-8"))
+    out = {name: {**row, "id": "", "machines": set()} for name, row in data["presets"].items()}
+    for machine, names in data["machines"].items():
+        for name in names:
+            out[name]["machines"].add(machine)
+    return out, data["version"]
+
+
+def machine_name(text: str, nozzle: str, presets: dict[str, dict]) -> str:
+    """'H3C' -> 'Bambu Lab H3C 0.4 nozzle'. Unknown printers are an error."""
+    known = {m.lower(): m for row in presets.values() for m in row["machines"]}
+    short = text.strip()
+    if re.match(r"bambu lab ", short, re.I):
+        short = short[len("Bambu Lab ") :]
+    short = re.sub(r"^X1C\b", "X1 Carbon", short, flags=re.I)
+    full = f"bambu lab {short}" if short.lower().endswith("nozzle") else f"bambu lab {short} {nozzle} nozzle"
+    if full.lower() in known:
+        return known[full.lower()]
+    models = sorted({re.sub(r"^Bambu Lab | [\d.]+ nozzle$", "", m) for m in known.values()})
+    raise ValueError(f"No Bambu presets for '{text}' with that nozzle. Known printers: {', '.join(models)}")
+
+
+def brand_preset(presets: dict[str, dict], names: list[str], machine: str | None) -> str | None:
+    """Bambu's own preset for this brand and material. With machine None: for any printer, but not for a 0.2 mm nozzle."""
+    wanted = {n.lower() for n in names}
+    for name in sorted(presets):
+        if name.split(" @")[0].lower() in wanted:
+            if (machine in presets[name]["machines"]) if machine else any("0.2 nozzle" not in m for m in presets[name]["machines"]):
+                return name
     return None
+
+
+def parse_label(text: str) -> tuple[int, int]:
+    m = re.fullmatch(r"\s*(\d{3})\s*(?:-|\u2013|to)\s*(\d{3})\s*(?:\u00b0?\s*C)?\s*", text, re.I)
+    if not m or int(m[1]) > int(m[2]):
+        raise ValueError(f"'{text}' is not a temperature range. Use Celsius from the spool, e.g. --label 200-230")
+    return int(m[1]), int(m[2])
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1200,7 +1234,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-default-color", action="store_true", help="Omit default_filament_colour so AMS slot color applies")
     p.add_argument("--name", default="", help="Optional full preset name override")
     p.add_argument("--bambu-dir", default="", help="Override Bambu Studio config directory (or set BAMBU_STUDIO_DIR)")
-    p.add_argument("--machine", default="", help="Override machine from BambuStudio.conf")
+    p.add_argument("--printer", "--machine", dest="printer", nargs="+", default=[], metavar="PRINTER",
+                   help="One or more printers, e.g. H3C H2S P1S, or a full name. Default: the one selected in Bambu Studio")
+    p.add_argument("--nozzle", default="0.4", choices=("0.2", "0.4", "0.6", "0.8"), help="Nozzle size for short printer names (default 0.4)")
+    p.add_argument("--label", default="", help="Nozzle range printed on the spool in Celsius, e.g. 200-230. It wins over every list")
+    p.add_argument("--out", default="", metavar="FOLDER", help="Write preset files to import in Bambu Studio (File > Import > Import Configs). "
+                   "Works without Bambu Studio on this computer and does not touch its folders")
     p.add_argument("--parent", default="", help="Override system parent preset name")
     p.add_argument("--nozzle-temp", type=int, default=None)
     p.add_argument("--nozzle-low", type=int, default=None)
@@ -1232,13 +1271,14 @@ def print_brand_materials(brand: str) -> int:
         print(f"Unknown brand '{brand}'. Run --list-brands to see built-in brands.", file=sys.stderr)
         return 2
     display = BRAND_DISPLAY_NAMES.get(brand_key, brand)
-    print(f"{display + ' Material':<22} {'Nozzle':<13} {'Bed':<6} {'MVS':<6} {'Parent Prefix'}")
-    print("-" * 78)
-    for spec in catalog.values():
+    print(f"{display + ' Material':<22} {'Nozzle':<13} {'Bed':<6} {'MVS':<6} {'Parent Prefix':<24} {'Numbers from'}")
+    print("-" * 100)
+    for key in catalog:
+        spec = resolve_material_spec(brand, key)
         temp_str = f"{spec['nozzle_temp']} ({spec['nozzle_low']}-{spec['nozzle_high']})"
         print(
             f"{spec['display']:<22} {temp_str:<13} {spec['bed_temp']:<6} "
-            f"{spec['mvs']:<6} {spec['parent_prefix']}"
+            f"{spec['mvs']:<6} {spec['parent_prefix']:<24} {'the maker' if spec['origin'] == 'checked' else 'a list, not checked'}"
         )
     return 0
 
@@ -1253,9 +1293,119 @@ def print_sunlu_colors() -> None:
 def main() -> int:
     try:
         return run()
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+
+def build_preset(args: argparse.Namespace, presets: dict[str, dict], machine: str, version: str) -> tuple[dict[str, object], dict, list[str]]:
+    """One preset for one printer: (the JSON, the parent row, lines to report)."""
+    brand_key = canonical_brand_key(args.vendor)
+    vendor = BRAND_DISPLAY_NAMES.get(brand_key, args.vendor.strip())
+    spec = resolve_material_spec(args.vendor, args.material, args.base_material)
+    title = str(spec.get("display", args.material.strip()))
+    names = [title, f"{vendor} {title}"]
+
+    # The parent: Bambu's own preset for this brand, else Bambu's generic one for the material
+    own = brand_preset(presets, names, machine)
+    parent = args.parent or own or brand_preset(presets, [str(spec["parent_prefix"])], machine)
+    if parent not in presets or machine not in presets[parent]["machines"]:
+        raise ValueError(f"Bambu has no '{args.parent or spec['parent_prefix']}' preset for {machine}")
+    base = presets[parent]
+
+    # The temperatures: Bambu's brand preset, the maker, Bambu's brand preset on another printer, the list
+    elsewhere = brand_preset(presets, names, None)
+    if parent == own:
+        start, origin = base, "Bambu's own preset for this brand"
+    elif spec["origin"] == "checked":
+        start, origin = None, f"the maker, {spec['checked']}"
+    elif elsewhere:
+        start, origin = presets[elsewhere], f"Bambu's preset for this brand on another printer, {elsewhere}"
+    elif spec["origin"] == "list":
+        start, origin = None, "a list nobody checked"
+    else:
+        start, origin = base, "Bambu's generic preset"
+    if start is None:
+        start = {"temp": spec["nozzle_temp"], "low": spec["nozzle_low"], "high": spec["nozzle_high"], "density": spec["density"]}
+    temp, low, high = start["temp"], start["low"], start["high"]
+    if args.label:
+        label_low, label_high = parse_label(args.label)
+        if label_low > high or label_high < low:
+            raise ValueError(f"The spool says {label_low}-{label_high} C, but {title} runs at {low:g}-{high:g} C. Check the material, and that the label is Celsius")
+        low, high = label_low, label_high
+        temp = min(max(temp, low), high)
+        origin += ", kept inside the range on the spool"
+    low = args.nozzle_low if args.nozzle_low is not None else low
+    high = args.nozzle_high if args.nozzle_high is not None else high
+    if args.nozzle_temp is not None:
+        temp, origin = args.nozzle_temp, "you"
+        if args.label and not low <= temp <= high:
+            raise ValueError(f"{temp} C is outside {low:g}-{high:g} C on the spool")
+        low, high = min(low, temp), max(high, temp)
+    if not 150 <= low <= temp <= high <= 350:
+        raise ValueError(f"{temp:g} C with a range of {low:g}-{high:g} C cannot be right. Check the numbers")
+
+    bed = args.bed_temp
+    if bed is None and parent != own and spec.get("bed_checked"):
+        bed = int(spec["bed_temp"])
+    if bed is not None and not 0 <= bed <= 130:
+        raise ValueError(f"A bed of {bed} C cannot be right")
+
+    # The list's flow limits assume a 0.4 mm nozzle. Never go over Bambu's limit for this printer and nozzle, unless it was measured.
+    flow = base["flow"] if parent == own or spec["origin"] == "generic" else min(float(spec["mvs"]), base["flow"])
+    lines = []
+    if args.max_volumetric_speed is not None:
+        flow = args.max_volumetric_speed
+        if flow > base["flow"]:
+            print(f"warning: {flow:g} mm3/s is over the parent preset's {base['flow']:g}. Use it only if you measured it.", file=sys.stderr)
+
+    name = args.name or " ".join(x for x in (title if title.lower().startswith(vendor.lower()) else f"{vendor} {title}", args.color.strip()) if x) + f" @{short_printer_suffix(machine)}"
+    out: dict[str, object] = {
+        "name": name,
+        "from": "User",
+        "version": version,
+        "inherits": parent,
+        "is_custom_defined": "0",
+        "filament_settings_id": [name],
+        "filament_vendor": [vendor],
+        "compatible_printers": [machine],
+    }
+
+    # Only what differs from the parent goes in
+    def put(value: float | None, was: float | None, *fields: str) -> None:
+        if value is not None and value != was:
+            for field in fields:
+                out[field] = [f"{value:g}"]
+
+    put(temp, base["temp"], "nozzle_temperature", "nozzle_temperature_initial_layer")
+    put(low, base["low"], "nozzle_temperature_range_low")
+    put(high, base["high"], "nozzle_temperature_range_high")
+    put(flow, base["flow"], "filament_max_volumetric_speed")
+    put(args.density if args.density is not None else start["density"], base["density"], "filament_density")
+    put(bed, None, *(f"{plate}{layer}" for plate in ("eng_plate_temp", "hot_plate_temp", "textured_plate_temp") for layer in ("", "_initial_layer")))
+    put(args.flow_ratio, None, "filament_flow_ratio")
+    put(args.vitrification, None, "temperature_vitrification")
+    put(args.cost, None, "filament_cost")
+    color = resolve_color_hex(args.color, args.material, args.color_hex)
+    if color and not re.fullmatch(r"#[0-9A-F]{6}", color.upper()):
+        raise ValueError(f"'{color}' is not a color code like #1A2B3C")
+    if color and not args.no_default_color:
+        out["default_filament_colour"] = [color]
+
+    lines += [
+        name,
+        f"  Parent: {parent}",
+        f"  Nozzle: {temp:g} C, range {low:g}-{high:g} C (from {origin})",
+        f"  Bed:    {bed if bed is not None else base['bed']:g} C, textured plate",
+        f"  Flow:   up to {flow:g} mm3/s",
+    ]
+    if color:
+        lines.append(f"  Color:  {color}")
+    if not args.label and args.nozzle_temp is None:
+        lines.append("  Check:  compare the range with the label on the spool. The label wins (--label)")
+    if spec.get("notes"):
+        lines.append(f"  Note:   {spec['notes']}")
+    return out, base, lines
 
 
 def run() -> int:
@@ -1273,127 +1423,49 @@ def run() -> int:
     if not args.vendor or not args.material:
         print("error: --vendor and --material are required (or pass --list-brands / --list-materials / --list-colors)", file=sys.stderr)
         return 2
+    if args.name and len(args.printer) > 1:
+        raise ValueError("--name makes one preset. Use it with one printer")
 
     bambu_dir = detect_bambu_dir(args.bambu_dir)
-    user_id, version, default_machine = load_studio_context(bambu_dir)
-    machine = args.machine or default_machine
-    if not machine:
-        raise ValueError("No printer selected in Bambu Studio. Pass --machine, e.g. 'Bambu Lab P1S 0.4 nozzle'")
-    suffix = short_printer_suffix(machine)
-
-    brand_key = canonical_brand_key(args.vendor)
-    vendor_display = BRAND_DISPLAY_NAMES.get(brand_key, args.vendor.strip())
-    defaults = resolve_material_spec(args.vendor, args.material, args.base_material)
-
-    parent_name, base_id = find_parent_preset(
-        bambu_dir,
-        str(defaults["parent_prefix"]),
-        machine,
-        args.parent or None,
-    )
-
-    if args.name:
-        preset_name = args.name
+    selected, user_id = "", ""
+    if args.out and not (bambu_dir / "BambuStudio.conf").exists():
+        presets, version = load_bundled_presets()
     else:
-        material_label = str(defaults.get("display", args.material.strip()))
-        parts = [vendor_display, material_label]
-        if args.color.strip():
-            parts.append(args.color.strip())
-        preset_name = f"{' '.join(parts)} @{suffix}"
+        user_id, version, selected = load_studio_context(bambu_dir)
+        presets = load_local_presets(bambu_dir)
+        if args.out and not presets:
+            presets, version = load_bundled_presets()
+    if not args.printer and not selected:
+        raise ValueError("No printer selected. Pass --printer, e.g. --printer P1S")
+    machines = list(dict.fromkeys(machine_name(p, args.nozzle, presets) for p in args.printer or [selected]))
 
-    nozzle_temp = str(args.nozzle_temp if args.nozzle_temp is not None else defaults["nozzle_temp"])
-    nozzle_low = str(args.nozzle_low if args.nozzle_low is not None else defaults["nozzle_low"])
-    nozzle_high = str(args.nozzle_high if args.nozzle_high is not None else defaults["nozzle_high"])
-    bed_temp = str(args.bed_temp if args.bed_temp is not None else defaults["bed_temp"])
-    flow_ratio = str(args.flow_ratio if args.flow_ratio is not None else defaults["flow_ratio"])
-    # Catalog flow limits assume a 0.4 mm nozzle. Never go over what Bambu allows for this printer and nozzle,
-    # unless the user passes a measured value.
-    limit = parent_flow_limit(bambu_dir, parent_name)
-    if args.max_volumetric_speed is not None:
-        mvs_value = args.max_volumetric_speed
-        if limit is not None and mvs_value > limit:
-            print(f"warning: {mvs_value:g} mm3/s is over the parent preset's {limit:g}. Use it only if you measured it.", file=sys.stderr)
-    elif limit is not None:
-        mvs_value = min(float(defaults["mvs"]), limit)
-    else:
-        raise ValueError(f"No flow limit found in '{parent_name}'. Pass --max-volumetric-speed")
-    mvs = f"{mvs_value:g}"
-    density = str(args.density if args.density is not None else defaults["density"])
-    vitrification = str(args.vitrification if args.vitrification is not None else defaults["vitrification"])
-    cost = str(args.cost if args.cost is not None else defaults["cost"])
-    color_hex = resolve_color_hex(args.color, args.material, args.color_hex)
+    folder = Path(args.out).expanduser() if args.out else bambu_dir / "user" / user_id / "filament"
+    # Build and check all of them first, so a mistake never leaves half a set
+    jobs = []
+    for machine in machines:
+        preset, base, lines = build_preset(args, presets, machine, version)
+        path = folder / f"{sanitize_filename(str(preset['name']))}.json"
+        if not args.dry_run and not args.force and (path.exists() or path.with_name(path.stem + ".info").exists()):
+            raise ValueError(f"'{path.name}' already exists. Pass --force to replace it, or --name for a new one")
+        jobs.append((path, preset, base, lines))
 
-    preset_json: dict[str, object] = {
-        "compatible_printers": [machine],
-    }
-    if color_hex and not args.no_default_color:
-        preset_json["default_filament_colour"] = [color_hex]
-    preset_json.update(
-        {
-            "eng_plate_temp": [bed_temp],
-            "eng_plate_temp_initial_layer": [bed_temp],
-            "filament_cost": [cost],
-            "filament_density": [density],
-            "filament_flow_ratio": [flow_ratio],
-            "filament_max_volumetric_speed": [mvs],
-            "filament_settings_id": [preset_name],
-            "filament_vendor": [vendor_display],
-            "from": "User",
-            "hot_plate_temp": [bed_temp],
-            "hot_plate_temp_initial_layer": [bed_temp],
-            "inherits": parent_name,
-            "is_custom_defined": "0",
-            "name": preset_name,
-            "nozzle_temperature": [nozzle_temp],
-            "nozzle_temperature_initial_layer": [nozzle_temp],
-            "nozzle_temperature_range_high": [nozzle_high],
-            "nozzle_temperature_range_low": [nozzle_low],
-            "temperature_vitrification": [vitrification],
-            "textured_plate_temp": [bed_temp],
-            "textured_plate_temp_initial_layer": [bed_temp],
-            "version": version,
-        }
-    )
-
-    info_text = (
-        f"sync_info = create\n"
-        f"user_id = {user_id}\n"
-        f"setting_id =\n"
-        f"base_id = {base_id}\n"
-        f"updated_time = {int(time.time())}\n"
-    )
-
-    safe_file_stem = sanitize_filename(preset_name)
-    out_dir = bambu_dir / "user" / user_id / "filament"
-    json_path = out_dir / f"{safe_file_stem}.json"
-    info_path = out_dir / f"{safe_file_stem}.info"
-
-    if args.dry_run:
-        print(f"=== {json_path} ===")
-        print(json.dumps(preset_json, indent=4))
-        print(f"\n=== {info_path} ===")
-        print(info_text, end="")
-        if color_hex:
-            print(f"\nColor swatch: {color_hex}")
-        if defaults.get("notes"):
-            print(f"Note: {defaults['notes']}")
-        return 0
-
-    if not args.force and (json_path.exists() or info_path.exists()):
-        raise ValueError(f"A preset named '{preset_name}' already exists. Pass --force to replace it, or --name for a new one")
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    json_path.write_text(json.dumps(preset_json, indent=4) + "\n", encoding="utf-8")
-    info_path.write_text(info_text, encoding="utf-8")
-
-    print(f"Created preset: {preset_name}")
-    print(f"  Parent: {parent_name} (base_id={base_id})")
-    if color_hex:
-        print(f"  Color:  {color_hex}")
-    print(f"  JSON:   {json_path}")
-    print(f"  Info:   {info_path}")
-    if defaults.get("notes"):
-        print(f"  Note:   {defaults['notes']}")
+    for path, preset, base, lines in jobs:
+        text = json.dumps(preset, indent=4) + "\n"
+        info = path.with_name(path.stem + ".info")
+        info_text = f"sync_info = create\nuser_id = {user_id}\nsetting_id =\nbase_id = {base['id']}\nupdated_time = {int(time.time())}\n"
+        print("\n".join(lines))
+        if args.dry_run:
+            print(f"=== {path} ===\n{text}", end="")
+            if not args.out:
+                print(f"=== {info} ===\n{info_text}", end="")
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        if not args.out:
+            info.write_text(info_text, encoding="utf-8")
+        print(f"  File:   {path}")
+    if not args.dry_run:
+        print("In Bambu Studio: File > Import > Import Configs, and pick the files." if args.out else "Quit and reopen Bambu Studio to load it.")
     return 0
 
 

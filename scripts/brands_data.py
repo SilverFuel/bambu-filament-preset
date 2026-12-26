@@ -461,3 +461,42 @@ EXTRA_BRAND_COLORS: dict[str, tuple[str, str]] = {
     "spring leaf": ("Spring Leaf", "#78A96B"),
     "tropical turquoise": ("Tropical Turquoise", "#30B8B2"),
 }
+
+
+def _checked(temp: int, low: int, high: int, source: str, bed: int | None = None, density: float | None = None) -> dict[str, object]:
+    d: dict[str, object] = {"nozzle_temp": temp, "nozzle_low": low, "nozzle_high": high, "checked": source}
+    if bed is not None:
+        d["bed_temp"] = bed
+        d["bed_checked"] = True
+    if density is not None:
+        d["density"] = density
+    return d
+
+
+# Nozzle ranges (and bed or density, where given) read from the maker's own page or data sheet, 26 December 2026.
+# The start temperature is the maker's where it names one, otherwise a point inside the range.
+# These win over the catalogs. Everything not listed here is a starting guess. Add a row only with a maker's page as its source.
+CHECKED: dict[tuple[str, str], dict[str, object]] = {
+    ("inland", "pla"): _checked(220, 215, 230, "https://www.microcenter.com/product/512133/", 60, 1.17),
+    ("inland", "pla basic"): _checked(220, 210, 230, "https://www.microcenter.com/product/692935/", 55),
+    ("inland", "pla+"): _checked(215, 205, 225, "https://www.microcenter.com/product/611532/", 60),
+    ("inland", "tough pla"): _checked(220, 210, 230, "https://www.newegg.com/p/298-00MA-001D7", 60),
+    ("sunlu", "pla"): _checked(215, 200, 230, "https://store.sunlu.com/products/5kg-large-spool-pla-abs-petg-and-pla-3d-printer-filament", 55),
+    ("sunlu", "pla+"): _checked(220, 210, 235, "https://store.sunlu.com/products/5kg-large-spool-pla-abs-petg-and-pla-3d-printer-filament", 60),
+    ("sunlu", "silk pla+"): _checked(225, 210, 230, "https://store.sunlu.com/products/over-6kg-of-sunlu-silk-pla-3d-printer-filament-1-75mm-1kg-2-2lbs", 55),
+    ("esun", "pla+"): _checked(220, 210, 230, "https://www.esun3d.com/media/esun/catalog/certification/product/PLA/PLA_-TDS-en.pdf", 60, 1.24),
+    ("esun", "pla-silk"): _checked(210, 190, 230, "https://www.esun3d.com/news/7222", 55, 1.21),
+    ("esun", "petg"): _checked(250, 240, 260, "https://www.esun3d.com/petg-product", None, 1.27),
+    ("elegoo", "rapid pla+"): _checked(220, 200, 230, "ELEGOO TDS, https://www.3ditaly.it/datasheet/Filamenti/elegoo-rapid-pla/", 55),
+    ("elegoo", "rapid petg"): _checked(230, 220, 250, "https://www.elegoo.com/products/rapid-petg-filament-1-75mm-colored-1kg", 75, 1.26),
+    ("polymaker", "polylite pla"): _checked(215, 190, 230, "https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/pla/polylite-tm-pla", None, 1.17),
+    ("polymaker", "polyterra pla"): _checked(210, 190, 230, "https://polymaker.com/product/polyterra-pla", 50),
+    ("polymaker", "polylite petg"): _checked(245, 230, 260, "https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/petg-pet/polylite-tm-petg", None, 1.25),
+    ("overture", "pla"): _checked(210, 190, 220, "https://overture3d.com/products/overture-pla", 55),
+    ("overture", "pla pro"): _checked(215, 190, 220, "https://wiki.overture3d.com/en/Filament/CheatSheet", 55),
+    ("overture", "silk pla"): _checked(215, 200, 220, "https://wiki.overture3d.com/en/Filament/CheatSheet", 55),
+    ("overture", "matte pla"): _checked(215, 190, 230, "https://overture3d.com/products/overture-matte-pla", 55),
+    ("overture", "petg"): _checked(245, 230, 260, "https://overture3d.com/products/petg-3dprintingfilament", 70),
+    ("hatchbox", "pla"): _checked(205, 180, 220, "https://www.hatchbox3d.com/products/3d-pla-1kg1-75-blk"),
+    ("hatchbox", "silk pla"): _checked(210, 180, 220, "https://www.hatchbox3d.com/products/pla-silk-black-1-75mm-1kg-spool"),
+}

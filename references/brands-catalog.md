@@ -1,5 +1,7 @@
 # Tier 1 & Tier 2 Filament Brands Catalog (Bambu Studio Reference)
 
+> Numbers in [checked-numbers.md](./checked-numbers.md) win over this page.
+
 Tuned preset baselines for 14 popular third-party filament brands (in addition to [sunlu-catalog.md](./sunlu-catalog.md), making 15 brands total). Values for `eSUN PLA+`, `Overture PLA`, `Overture Matte PLA`, `PolyLite PLA`, and `PolyTerra PLA` match Bambu Studio's built-in system `@base.json` profiles where available; remaining lines use manufacturer specifications tuned for Bambu Lab printers.
 
 ---

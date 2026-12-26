@@ -1,6 +1,6 @@
 # bambu-filament-preset
 
-> Fork of [OMGitsLone/bambu-filament-preset](https://github.com/OMGitsLone/bambu-filament-preset) with a fix for Windows, safer defaults, and corrected Inland numbers.
+> Fork of [OMGitsLone/bambu-filament-preset](https://github.com/OMGitsLone/bambu-filament-preset) with a fix for Windows, safer defaults, numbers checked with the makers, and files you can import for several printers at once.
 
 An Agent Skill for creating and installing custom user filament presets directly into **Bambu Studio** on **macOS, Windows, and Linux** (with cloud-sync `.info` metadata) for your configured Bambu Lab printer and nozzle.
 
@@ -138,6 +138,20 @@ Write a preset to Bambu Studio (optionally override the swatch with `--hex "#RRG
 python3 scripts/add_filament.py --vendor "eSUN" --material "PLA+" --color "Fire Engine Red"
 ```
 
+Make files for several printers and import them yourself. This does not touch Bambu Studio's folders and works on any computer:
+
+```bash
+python3 scripts/add_filament.py --vendor "Inland" --material "PLA" --color "Black" \
+  --printer H3C H2S P1S --label 215-230 --out presets
+```
+
+Then in Bambu Studio: **File > Import > Import Configs**, and pick the files.
+
+- `--printer` takes one or more printers, `--nozzle` the nozzle size (0.4 if left out).
+- `--label` is the nozzle range on the spool, in Celsius. It wins over every list, and it stops if it does not fit the material.
+
+Where the numbers come from, first match wins: Bambu's own preset for the brand, [the maker's page](./references/checked-numbers.md) (22 materials so far), Bambu's preset for the brand on another printer, then the catalogs, which nobody has checked. The script says which one it used.
+
 For a material that is not in the catalog, say what it is made of:
 
 ```bash
@@ -146,7 +160,7 @@ python3 scripts/add_filament.py --vendor "Acme" --material "Galaxy" --base-mater
 
 The flow limit is capped at Bambu's own limit for your printer and nozzle. An existing preset is only replaced with `--force`.
 
-Run the tests with `python3 -m unittest discover tests`.
+Run the tests with `python3 -m unittest discover tests`. GitHub also runs them on Windows, macOS and Linux for every change.
 
 Then quit and reopen Bambu Studio so it loads and cloud-syncs the new preset under **User Presets**.
 

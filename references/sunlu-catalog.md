@@ -1,5 +1,7 @@
 # SUNLU Filament Catalog & Bambu Studio Preset Reference
 
+> Numbers in [checked-numbers.md](./checked-numbers.md) win over this page.
+
 Complete reference for SUNLU 1.75 mm filament lines. Values for `PLA+`, `PLA+ 2.0`, `PLA Matte`, `Silk PLA+`, `PLA Marble`, and `Wood PLA` match Bambu Studio's built-in `system/BBL/filament/SUNLU/* @base.json` profiles where available; remaining lines use SUNLU's published specifications tuned for Bambu Lab printers (including X2D / H2D / A1 / P1 / X1).
 
 ## 1. Standard & High-Speed PLA

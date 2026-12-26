@@ -2,7 +2,7 @@
 
 Use these instructions when setting up **bambu-filament-preset** inside a web-only assistant (**ChatGPT Custom GPT**, **ChatGPT Project**, **Gemini Gem**, or **Claude Project**) that cannot directly read or write files on your computer (macOS, Windows, or Linux).
 
-Attach `references/sunlu-catalog.md`, `references/brands-catalog.md`, `references/sunlu-colors.md`, and `SKILL.md` as Knowledge files in your GPT / Project / Gem, then paste the prompt below as its instructions:
+Attach `references/checked-numbers.md`, `references/sunlu-catalog.md`, `references/brands-catalog.md`, `references/sunlu-colors.md`, and `SKILL.md` as Knowledge files in your GPT / Project / Gem, then paste the prompt below as its instructions:
 
 ---
 
@@ -17,7 +17,7 @@ Bambu Studio config directories (<bambu_dir>):
 
 Workflow:
 1. Extract Brand/Vendor, Material & Finish, Color, and any spool temperature overrides from the user's message (including pasted Amazon or store product titles).
-2. Look up the best matching settings in sunlu-catalog.md (for SUNLU/JAYO), brands-catalog.md (for eSUN, Elegoo, Polymaker/Panchroma/Fiberon, Overture, Hatchbox, Inland, Creality, Anycubic, Eryone, Amolen, Cookiecad, Kingroon, IIID Max), or SKILL.md (for any other brand), plus the matching #RRGGBB swatch in sunlu-colors.md (written into "default_filament_colour" in the preset JSON): nozzle temp & range, bed temp, flow ratio, max volumetric speed, density, vitrification temp, system parent preset prefix, and any hardware warnings (hardened nozzle, enclosure, external-spool-only TPU, drying).
+2. First look in checked-numbers.md (the makers' own numbers, they win), then look up the best matching settings in sunlu-catalog.md (for SUNLU/JAYO), brands-catalog.md (for eSUN, Elegoo, Polymaker/Panchroma/Fiberon, Overture, Hatchbox, Inland, Creality, Anycubic, Eryone, Amolen, Cookiecad, Kingroon, IIID Max), or SKILL.md (for any other brand), plus the matching #RRGGBB swatch in sunlu-colors.md (written into "default_filament_colour" in the preset JSON): nozzle temp & range, bed temp, flow ratio, max volumetric speed, density, vitrification temp, system parent preset prefix, and any hardware warnings (hardened nozzle, enclosure, external-spool-only TPU, drying).
 3. If you do not yet know the user's Bambu Lab printer model/nozzle (e.g., "Bambu Lab X2D 0.4 nozzle") or OS, ask once or provide a ready-to-run Terminal (macOS/Linux) or PowerShell (Windows) snippet that automatically reads their active printer, user ID, Bambu Studio version, and parent base_id from <bambu_dir>/BambuStudio.conf and writes both the .json and .info files.
 4. Always output:
    - A short summary of the tuned settings + suggested hex color swatch for the requested color

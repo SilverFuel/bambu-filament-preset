@@ -77,6 +77,7 @@ Check `<bambu_dir>/system/BBL/filament/` (or search `<bambu_dir>/system/BBL.json
 
 Start from the parent preset and override only what differs. Use **1-element string arrays** (`["220"]`) for all filament setting overrides in user presets, even if the system parent uses multi-element arrays.
 
+- **First** look in [references/checked-numbers.md](./references/checked-numbers.md): numbers from the makers' own pages. They win over the catalogs below, which are starting guesses. The range on the spool wins over everything.
 - **For SUNLU & JAYO filaments:** read [references/sunlu-catalog.md](./references/sunlu-catalog.md) (33 SUNLU lines grounded in Bambu Studio's `SUNLU/* @base.json` profiles + SUNLU official specs; JAYO mirrors SUNLU).
 - **For Tier 1 & Tier 2 brands:** read [references/brands-catalog.md](./references/brands-catalog.md) covering **eSUN, Elegoo, Polymaker (Panchroma & Fiberon), Overture, Hatchbox, JAYO, Inland, Creality, Anycubic, Eryone, Amolen, Cookiecad, Kingroon, and IIID Max** (15 built-in brands total).
 - **For color hex swatches:** read [references/sunlu-colors.md](./references/sunlu-colors.md) (120+ SUNLU & brand signature hex codes in `add_filament.py`). Include `"default_filament_colour": ["#RRGGBB"]` in the preset JSON so Bambu Studio automatically sets the swatch color (omit it if the user prefers the preset to inherit whatever AMS slot color is active).
@@ -93,6 +94,15 @@ Start from the parent preset and override only what differs. Use **1-element str
 | TPU 95A | 225–230 | 210–240 | 35 | 0.98 | 3.5 | 1.21 | 40 |
 
 ### 4. Write the `.json` and `.info` files
+
+**Preferred: files the user imports.** Safest, works on any computer, and makes several printers at once:
+
+```bash
+python3 <skill-dir>/scripts/add_filament.py --vendor "Inland" --material "PLA" --color "Black" \
+  --printer H3C H2S P1S --label 215-230 --out <folder>
+```
+
+Ask for the printers and for the nozzle range on the spool (`--label`, Celsius). Tell the user where the numbers came from (the script says so), then: Bambu Studio > File > Import > Import Configs, and pick the files. Without `--out` the script writes into Bambu Studio's own folders, as described below.
 
 You can either run the bundled helper script [add_filament.py](./scripts/add_filament.py) from this skill's directory (which automatically looks up all 15 built-in brands, material aliases, and color swatches; pass `--list-brands`, `--list-materials <brand>`, or `--list-colors` to inspect):
 
