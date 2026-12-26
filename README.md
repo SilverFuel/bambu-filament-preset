@@ -1,5 +1,7 @@
 # bambu-filament-preset
 
+> Fork of [OMGitsLone/bambu-filament-preset](https://github.com/OMGitsLone/bambu-filament-preset) with a fix for Windows, safer defaults, and corrected Inland numbers.
+
 An Agent Skill for creating and installing custom user filament presets directly into **Bambu Studio** on **macOS, Windows, and Linux** (with cloud-sync `.info` metadata) for your configured Bambu Lab printer and nozzle.
 
 Works across **Claude**, **ChatGPT / OpenAI Codex**, and **Gemini / Antigravity**.
@@ -25,29 +27,29 @@ Includes tuned catalogs for **15 popular filament brands** (**SUNLU**, **eSUN**,
 **macOS & Linux** — install to all detected agents (or pass `--all`):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.sh | bash -s -- --all
+curl -fsSL https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.sh | bash -s -- --all
 ```
 
 Or target specific platforms on macOS / Linux:
 
 ```bash
 # Claude Code (~/.claude/skills/bambu-filament-preset)
-curl -fsSL https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.sh | bash -s -- --claude
+curl -fsSL https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.sh | bash -s -- --claude
 
 # ChatGPT / OpenAI Codex (~/.codex/skills/bambu-filament-preset)
-curl -fsSL https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.sh | bash -s -- --codex
+curl -fsSL https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.sh | bash -s -- --codex
 
 # Gemini CLI (~/.gemini/skills/bambu-filament-preset)
-curl -fsSL https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.sh | bash -s -- --gemini
+curl -fsSL https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.sh | bash -s -- --gemini
 
 # Google Antigravity (~/.gemini/config/skills/bambu-filament-preset)
-curl -fsSL https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.sh | bash -s -- --antigravity
+curl -fsSL https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.sh | bash -s -- --antigravity
 ```
 
 **Windows (PowerShell)** — auto-detects installed agents (or download `install.ps1` and pass `-All`, `-Claude`, `-Codex`, `-Gemini`, `-Antigravity`, or `-Bundle`):
 
 ```powershell
-irm https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.ps1 | iex
 ```
 
 ---
@@ -67,12 +69,12 @@ irm https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/inst
 
 ```bash
 # Interactive (pick agents)
-npx skills@latest add OMGitsLone/bambu-filament-preset -g
+npx skills@latest add SilverFuel/bambu-filament-preset -g
 
 # Or target a specific agent directly
-npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent claude-code
-npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent codex
-npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent gemini-cli
+npx skills@latest add SilverFuel/bambu-filament-preset -g --agent claude-code
+npx skills@latest add SilverFuel/bambu-filament-preset -g --agent codex
+npx skills@latest add SilverFuel/bambu-filament-preset -g --agent gemini-cli
 ```
 
 ---
@@ -80,12 +82,12 @@ npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent gemini-cli
 ## Platform-by-Platform Guides
 
 ### Claude
-- **Claude Code:** Run `./install.sh --claude` on macOS/Linux (or `.\install.ps1 -Claude` on Windows) or `npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent claude-code`. Claude Code can directly read `BambuStudio.conf` and install presets on your computer.
+- **Claude Code:** Run `./install.sh --claude` on macOS/Linux (or `.\install.ps1 -Claude` on Windows) or `npx skills@latest add SilverFuel/bambu-filament-preset -g --agent claude-code`. Claude Code can directly read `BambuStudio.conf` and install presets on your computer.
 - **Claude Desktop / claude.ai (Skills upload):**
   1. Build the ZIP bundle:
      ```bash
      # macOS / Linux
-     curl -fsSL https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.sh | bash -s -- --bundle
+     curl -fsSL https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.sh | bash -s -- --bundle
      ```
      ```powershell
      # Windows (from a clone of this repo)
@@ -94,7 +96,7 @@ npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent gemini-cli
   2. Open **Claude → Settings → Capabilities → Skills → Upload skill** and upload `bambu-filament-preset.zip`.
 
 ### ChatGPT / OpenAI
-- **Codex CLI / Codex Desktop App:** Run `./install.sh --codex` on macOS/Linux (or `.\install.ps1 -Codex` on Windows) or `npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent codex`. Codex can directly install presets into Bambu Studio on your computer.
+- **Codex CLI / Codex Desktop App:** Run `./install.sh --codex` on macOS/Linux (or `.\install.ps1 -Codex` on Windows) or `npx skills@latest add SilverFuel/bambu-filament-preset -g --agent codex`. Codex can directly install presets into Bambu Studio on your computer.
 - **ChatGPT Web / Desktop App (Custom GPT or Project):**
   1. Create a **Custom GPT** (**Explore GPTs → Create**) or a **ChatGPT Project**.
   2. Upload [`SKILL.md`](./SKILL.md), [`references/sunlu-catalog.md`](./references/sunlu-catalog.md), [`references/brands-catalog.md`](./references/brands-catalog.md), and [`references/sunlu-colors.md`](./references/sunlu-colors.md) as Knowledge files.
@@ -103,7 +105,7 @@ npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent gemini-cli
 
 ### Gemini
 - **Google Antigravity:** Run `./install.sh --antigravity` on macOS/Linux (or `.\install.ps1 -Antigravity` on Windows).
-- **Gemini CLI:** Run `./install.sh --gemini` on macOS/Linux (or `.\install.ps1 -Gemini` on Windows) or `npx skills@latest add OMGitsLone/bambu-filament-preset -g --agent gemini-cli`.
+- **Gemini CLI:** Run `./install.sh --gemini` on macOS/Linux (or `.\install.ps1 -Gemini` on Windows) or `npx skills@latest add SilverFuel/bambu-filament-preset -g --agent gemini-cli`.
 - **Gemini Web (Gems):**
   1. Open **Gemini → Gem manager → New Gem**.
   2. Upload [`SKILL.md`](./SKILL.md), [`references/sunlu-catalog.md`](./references/sunlu-catalog.md), [`references/brands-catalog.md`](./references/brands-catalog.md), and [`references/sunlu-colors.md`](./references/sunlu-colors.md) as Knowledge files.

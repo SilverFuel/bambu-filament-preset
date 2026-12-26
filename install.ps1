@@ -3,7 +3,7 @@
 Install the bambu-filament-preset skill on Windows for Claude, ChatGPT/Codex, and Gemini.
 
 .EXAMPLE
-irm https://raw.githubusercontent.com/OMGitsLone/bambu-filament-preset/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/SilverFuel/bambu-filament-preset/main/install.ps1 | iex
 
 .EXAMPLE
 .\install.ps1 -All
@@ -24,7 +24,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = "OMGitsLone/bambu-filament-preset"
+$Repo = "SilverFuel/bambu-filament-preset"
 $SkillName = "bambu-filament-preset"
 
 if ($Help) {

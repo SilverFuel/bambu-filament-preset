@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="OMGitsLone/bambu-filament-preset"
+REPO="SilverFuel/bambu-filament-preset"
 SKILL_NAME="bambu-filament-preset"
 SCRIPT_DIR=""
 
