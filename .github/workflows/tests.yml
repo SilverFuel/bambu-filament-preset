@@ -19,3 +19,15 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover tests
+      - name: Install it and make a file (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          ./install.sh --codex
+          python "$HOME/.codex/skills/bambu-filament-preset/scripts/add_filament.py" --vendor Inland --material PLA --printer H3C P1S --out made
+      - name: Install it and make a file (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          .\install.ps1 -Codex
+          python "$env:USERPROFILE\.codex\skills\bambu-filament-preset\scripts\add_filament.py" --vendor Inland --material PLA --printer H3C P1S --out made
+          if ($LASTEXITCODE -ne 0) { exit 1 }

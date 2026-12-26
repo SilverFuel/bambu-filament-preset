@@ -94,6 +94,7 @@ try {
         New-Item -ItemType Directory -Path $RefDir, $ScrDir -Force | Out-Null
         Copy-Item -Path (Join-Path $SrcDir "SKILL.md") -Destination (Join-Path $Dest "SKILL.md") -Force
         Copy-Item -Path (Join-Path $SrcDir "references\*.md") -Destination $RefDir -Force
+        Copy-Item -Path (Join-Path $SrcDir "references\*.json") -Destination $RefDir -Force
         Copy-Item -Path (Join-Path $SrcDir "scripts\*.py") -Destination $ScrDir -Force
     }
 

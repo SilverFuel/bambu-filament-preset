@@ -106,6 +106,7 @@ copy_skill() {
   mkdir -p "$dest/references" "$dest/scripts"
   cp "$SRC_DIR/SKILL.md" "$dest/SKILL.md"
   cp "$SRC_DIR/references/"*.md "$dest/references/"
+  cp "$SRC_DIR/references/"*.json "$dest/references/"
   cp "$SRC_DIR/scripts/"*.py "$dest/scripts/"
   chmod +x "$dest/scripts/add_filament.py"
 }
